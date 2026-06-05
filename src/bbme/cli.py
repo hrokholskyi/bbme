@@ -13,6 +13,7 @@ from bbme.git_ops import (
     commit,
     create_branch,
     push,
+    ssh_url,
     stage_file,
 )
 from bbme.models import (
@@ -112,7 +113,7 @@ def _run_workflow(client: BitbucketClient, config) -> None:
         for r in results:
             try:
                 target = WORKSPACE_DIR / r.repo.slug
-                clone_repo(r.repo.clone_url_https, target)
+                clone_repo(ssh_url(r.repo.clone_url_https), target)
                 r.local_path = target
                 r.stage = RepoStage.CLONED
             except GitError as e:

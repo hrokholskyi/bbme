@@ -1,10 +1,21 @@
+import os
 import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from bbme.models import GitError
 
 
 def _run(args: list[str], cwd: Path | None = None) -> str:
+    # Never let git/ssh block on an interactive prompt: output is captured and
+    # we may be inside a Rich live display, so a prompt is invisible and would
+    # hang forever. BatchMode=yes turns missing-key/passphrase prompts into a
+    # fast failure; accept-new auto-trusts the host key on first contact.
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
+    }
     try:
         result = subprocess.run(
             args,
@@ -12,10 +23,25 @@ def _run(args: list[str], cwd: Path | None = None) -> str:
             capture_output=True,
             text=True,
             check=True,
+            env=env,
         )
         return result.stdout.strip()
     except subprocess.CalledProcessError as e:
         raise GitError(e.stderr.strip() or e.stdout.strip() or str(e)) from e
+
+
+def ssh_url(clone_url: str) -> str:
+    """Convert an HTTPS clone URL to its SSH (scp-like) form.
+
+    e.g. https://bitbucket.org/ws/slug.git -> git@bitbucket.org:ws/slug.git
+    Already-SSH URLs are returned unchanged.
+    """
+    parts = urlsplit(clone_url)
+    if parts.scheme not in ("https", "http"):
+        return clone_url
+    host = parts.hostname or ""
+    path = parts.path.lstrip("/")
+    return f"git@{host}:{path}"
 
 
 def clone_repo(clone_url: str, target_dir: Path) -> None:
